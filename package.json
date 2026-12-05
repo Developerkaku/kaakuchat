@@ -1,21 +1,26 @@
 {
-  "name": "msg_package",
+  "name": "kaakuchat",
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node index.js",
+    "migrate": "node -e \"require('./db').migrate().then(()=>process.exit(0))\"",
+    "test": "node --test --test-timeout=15000 --test-concurrency=1 test/*.test.js"
   },
   "author": "KAAKU",
   "license": "ISC",
-  "description": "\"# Messaging-App\" \r \"# Messaging-App\" \r \"# a\" \r \"# Messaging_App\"",
+  "description": "Real-time group chat: Express, Socket.io, PostgreSQL",
   "dependencies": {
-    "cors": "^2.8.5",
-    "express": "^4.19.2",
-    "fs": "^0.0.1-security",
-    "socket.io": "^4.7.5",
-    "sqlite": "^5.1.1",
-    "sqlite3": "^5.1.7"
+    "bcryptjs": "^3.0.3",
+    "express": "^4.22.3",
+    "pg": "^8.23.1",
+    "socket.io": "^4.8.4"
   },
-  "devDependencies": {},
-  "keywords": []
+  "keywords": [],
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  },
+  "engines": {
+    "node": ">=18"
+  }
 }

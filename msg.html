@@ -123,139 +123,153 @@
     <form id="form" action="">
         <input id="input" autocomplete="off" />
         <button>Send</button>
+        <button id="stats-btn">Stats</button>
         <button id="toggle-btn">Disconnect</button>
     </form>
 
     <script src="/socket.io/socket.io.js"></script>
     <script>
-
         const toggleButton = document.getElementById('toggle-btn');
+        const statsButton = document.getElementById('stats-btn');
+        const form = document.getElementById('form');
+        const input = document.getElementById('input');
+        const messages = document.getElementById('messages');
 
-        toggleButton.addEventListener('click', (e) => {
-            e.preventDefault();
-            if (socket.connected) {
-                toggleButton.innerText = 'Connect';
-                socket.disconnect();
-                let disconn = confirm("Are you sure you wanna disconnect from the room and the server");
-                if(disconn){
-                    let dissLocation = window.location.href.split("/create")[0];
-                    if(dissLocation){
-                        window.location.href = dissLocation;
-                    } else {
-                        window.location.href = window.location.href.split("/join")[0];
-                    }
-                    // alert("dengey bey !");
-                }
-                                                                // alert(socket.auth.serverOffset)
-            } else {
-                toggleButton.innerText = 'Disconnect';
-                socket.connect();                                  // alert(socket.auth.serverOffset)
-            }
-        });
-
+        const userName = getUserName();
         const socket = io({
-            auth: {
-                serverOffset: 0,
-                userName: getUserName(),
-                roomName: "emledu",
-                password: "emledu"
-            }
+            auth: { token: "__CHAT_TOKEN__", userName, serverOffset: 0 }
         });
 
-        function getUserName(){
-            let userName;
-
-            do{
-                userName = prompt("Type your username: ").trim();
-
-                if(!userName){
-                    alert("The username must contain atleast one character");
-                }
-            } while (!userName);
-
-            return userName;
+        function getUserName() {
+            let name;
+            do {
+                name = (prompt("Type your username: ") || "").trim().slice(0, 30);
+                if (!name) alert("The username must contain at least one character");
+            } while (!name);
+            return name;
         }
 
-        const form = document.getElementById("form");
-        const input = document.getElementById("input");
-        const messages = document.getElementById("messages");
-
-        //event listner on the form to submit the message
-        form.addEventListener("submit", (e) => {
-            e.preventDefault();
-
-            if (input.value) {
-                socket.emit('chat message', input.value);
-                input.value = "";
-            }
-
-            socket.emit('typingEvent', 'stopped');
-        });
-
-        //emitting to the server that user `name` connected
-        if (socket.auth.userName) {
-            alert("Your Username : " + socket.auth.userName);
-            socket.emit('joining', socket.auth.userName);
-        }                                                           /// the typing and conn/disconn ( SERVER EXTRAS ) can be grouped into one socket.on
-        //displayin the emitted msg about the connections
-        socket.on("connectionMsg", (event, name) => {
-
+        // ---- rendering (textContent only: user input is never parsed as HTML) ----
+        function note(text) {
             const li = document.createElement("li");
             li.className = "serverExtras";
-            li.innerHTML = name + " has" + ((event == 'joined') ? " joined" : " left") + " the chat ";
+            li.textContent = text;
+            return li;
+        }
 
-            messages.append(li);
+        function renderMessage(m) {
+            if (m.kind === "system") return note(m.content);
+            const li = document.createElement("li");
+            if (m.user === userName) li.className = "you";
+            const start = document.createElement("span");
+            start.className = "msgBoxStart";
+            const name = document.createElement("span");
+            name.textContent = m.user;
+            li.append(start, name, document.createElement("br"), document.createTextNode(m.content));
+            return li;
+        }
+
+        const olderLi = document.createElement("li");
+        olderLi.className = "serverExtras";
+        const olderBtn = document.createElement("button");
+        olderBtn.type = "button";
+        olderBtn.textContent = "Load older messages";
+        olderLi.append(olderBtn);
+        let oldestId = null;
+
+        olderBtn.addEventListener("click", () => {
+            if (oldestId !== null) socket.emit("load older", oldestId);
+        });
+
+        socket.on("history", ({ messages: batch, hasMore, older }) => {
+            if (batch.length) {
+                if (older) {
+                    const anchor = olderLi.nextSibling;
+                    batch.forEach((m) => messages.insertBefore(renderMessage(m), anchor));
+                } else {
+                    batch.forEach((m) => messages.append(renderMessage(m)));
+                    window.scrollTo(0, document.body.scrollHeight);
+                }
+                if (oldestId === null || batch[0].id < oldestId) oldestId = batch[0].id;
+                const last = batch[batch.length - 1].id;
+                if (!older && last > socket.auth.serverOffset) socket.auth.serverOffset = last;
+            }
+            if (!older && !olderLi.isConnected) messages.prepend(olderLi);
+            olderLi.style.display = hasMore ? "" : "none";
+        });
+
+        socket.on("chat message", (m) => {
+            messages.append(renderMessage(m));
+            if (oldestId === null) oldestId = m.id;
+            window.scrollTo(0, document.body.scrollHeight);
+            socket.auth.serverOffset = m.id;
+        });
+
+        socket.on("connectionMsg", (event, name) => {
+            messages.append(note(name + " has " + (event === "joined" ? "joined" : "left") + " the chat"));
             window.scrollTo(0, document.body.scrollHeight);
         });
 
-        socket.on("chat message", (id, msg, serverOffset) => {
-            const li = document.createElement("li");
-            
-            const span = document.createElement("span");
-            span.className = "msgBoxStart";
-            li.appendChild(span);
-
-            const name = document.createElement("span");
-            name.innerHTML = id;
-            li.appendChild(name);
-
-            const br = document.createElement("br");
-            li.appendChild(br);
-
-            li.innerHTML += msg;
-            // li.innerHTML += msg;
-
-            messages.append(li);
-            window.scrollTo(0, document.body.scrollHeight);
-
-            socket.auth.serverOffset = serverOffset;
-        })
-        
-        //To let the others know when user is typing
-        input.addEventListener("input", () => {
-            if (input.value) {
-                socket.emit("typingEvent", "typing");
+        socket.on("server error", (text) => messages.append(note(text)));
+        socket.on("connect_error", (err) => {
+            if (err.message === "unauthorized") {
+                alert("Your session expired. Please join the room again.");
+                window.location.href = "/";
             }
         });
-        input.addEventListener("blur", ()=>{
-            socket.emit("typingEvent", "stopped")
-        })
-        //displaying the other user's typing msgs
-        socket.on("typingEvent", (event, name) => {
-            if (event == "stopped") {
-                const item = document.querySelector('[data-id]');
-                item.remove();
-            } else if (!document.querySelector('[data-id]')) {
-                const li = document.createElement("li");
-                li.className = "serverExtras";
-                li.dataset.id = name;
-                li.innerHTML = name + " is typing ...";
 
+        // ---- sending ----
+        form.addEventListener("submit", (e) => {
+            e.preventDefault();
+            if (input.value.trim()) {
+                socket.emit("chat message", input.value);
+                input.value = "";
+            }
+            socket.emit("typingEvent", "stopped");
+        });
+
+        // ---- typing indicator ----
+        input.addEventListener("input", () => {
+            if (input.value) socket.emit("typingEvent", "typing");
+        });
+        input.addEventListener("blur", () => socket.emit("typingEvent", "stopped"));
+        socket.on("typingEvent", (event, name) => {
+            const existing = document.querySelector("[data-id]");
+            if (event === "stopped") {
+                if (existing) existing.remove();
+            } else if (!existing) {
+                const li = note(name + " is typing ...");
+                li.dataset.id = name;
                 messages.append(li);
                 window.scrollTo(0, document.body.scrollHeight);
             }
         });
 
+        // ---- room stats (SQL aggregate on the server) ----
+        statsButton.addEventListener("click", (e) => {
+            e.preventDefault();
+            socket.emit("stats", (rows) => {
+                if (!rows.length) return messages.append(note("No messages yet."));
+                const lines = rows.map((r) => r.user + ": " + r.messages);
+                messages.append(note("Room stats (" + rows[0].total + " messages). Top posters: " + lines.join(", ")));
+                window.scrollTo(0, document.body.scrollHeight);
+            });
+        });
+
+        // ---- connect / disconnect ----
+        toggleButton.addEventListener("click", (e) => {
+            e.preventDefault();
+            if (socket.connected) {
+                toggleButton.innerText = "Connect";
+                socket.disconnect();
+                if (confirm("Are you sure you wanna disconnect from the room and the server")) {
+                    window.location.href = "/";
+                }
+            } else {
+                toggleButton.innerText = "Disconnect";
+                socket.connect();
+            }
+        });
     </script>
 </body>
 

@@ -10,31 +10,37 @@
 - Create or join chat rooms
 - Randomized loader animation (e.g., "Powering up to 73%...")
 - Server sleeps after 15 mins of inactivity (free-tier hosting)
+- Messages persisted in PostgreSQL; paginated history ("Load older messages") and per-room stats
+- Room passwords hashed with bcrypt; signed, expiring room-access tokens for WebSocket auth
 - Simple, responsive UI
 
 ## Tech Stack
 - Frontend: HTML, CSS, JavaScript
 - Backend: Node.js, Express.js
 - Real-time: Socket.io
+- Database: PostgreSQL (`pg`), SQL migrations
 - Deployment: Render
 
+## Database
+Two tables (`migrations/001_init.sql`): `rooms` (case-insensitive unique name, optional bcrypt hash) and `messages` (FK to `rooms`, `ON DELETE CASCADE`, length/kind CHECK constraints). History queries use keyset pagination on the composite index `messages (room_id, id DESC)`. All queries are parameterized; room creation runs in a transaction; `/stats` uses a join + GROUP BY + window function. Migrations run automatically on startup.
+
 ## Getting Started
-> ❗ **Warning:** Ensure *Git*, *Node.js* and *NPM* are installed before running the script.
-**Clone the repository:**
+> **Requires** Git, Node.js 18+, and a PostgreSQL database.
+
 ```bash
 git clone https://github.com/Developerkaku/kaakuchat.git
-```
-**Navigate to the project directory:**
-```bash
 cd kaakuchat
-```
-**Install the necessary packages:**
-```bash
 npm install
+cp .env.example .env   # then export these variables (or set them in your host's dashboard)
+createdb kaakuchat
+DATABASE_URL=postgresql://user:password@localhost:5432/kaakuchat npm start
 ```
-**Run the server:**
+
+Environment variables: `DATABASE_URL`, `DATABASE_SSL=true` (hosted Postgres), `SESSION_SECRET`, `PORT`.
+
+Run tests (needs a reachable Postgres; **wipes the `rooms`/`messages` tables of the target DB**, so use a throwaway database):
 ```bash
-node index.js
+DATABASE_URL=postgresql://user:password@localhost:5432/kaakuchat_test npm test
 ```
 ---
 ## Screenshots

@@ -216,7 +216,8 @@
 			<form class="roomForm" id="createForm" action="/create" method="post" style="display: none;">
 				<input type="text" id="roomName" placeholder="Room Name" name="roomName" required>
 
-				<div class="error-msg" style="display: none;">Room name already exists, Try adding extra characters</div>
+				<div class="error-msg" id="errExists" style="display: none;">Room name already exists, Try adding extra characters</div>
+				<div class="error-msg" id="errInvalid" style="display: none;">Invalid room name or password (name: 1-40 characters, password: up to 72)</div>
 
 				<input type="password" id="password" placeholder="Password" name="password">
 				<p>Passwords can be left blank, making the room public.</p>
@@ -226,11 +227,11 @@
 			<form class="roomForm" id="joinForm" action="/join" method="post" style="display: none;">
 				<input type="text" id="joinRoomName" placeholder="Room Name" name="roomName" required>
 
-				<div class="error-msg" style="display: none;">Incorrect room name!</div>
+				<div class="error-msg" id="errRoom" style="display: none;">Incorrect room name!</div>
 
 				<input type="password" id="joinPassword" placeholder="Password" name="password">
 
-				<div class="error-msg" style="display: none;">Incorrect password!</div>
+				<div class="error-msg" id="errPassword" style="display: none;">Incorrect password!</div>
 
 				<p>If the room is public, the password can be left blank.</p>
 				<button type="submit">Join</button>
@@ -301,6 +302,21 @@
 			createButton.style.backgroundColor = "var(--secondary-color)";
 			createButton.style.color = "white";
 		});
+
+		// Show the form + error the server redirected us back with (?form=create|join&error=...)
+		(function showServerError() {
+			const params = new URLSearchParams(window.location.search);
+			const formName = params.get("form");
+			const error = params.get("error");
+			if (!formName || !error) return;
+			appDetails.remove();
+			detailsVisited = true;
+			(formName === "create" ? createButton : joinButton).click();
+			const ids = { exists: "errExists", invalid: "errInvalid", room: "errRoom", password: "errPassword" };
+			const el = document.getElementById(ids[error]);
+			if (el) el.style.display = "block";
+			history.replaceState(null, "", "/");
+		})();
 	</script>
 </body>
 
